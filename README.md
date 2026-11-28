@@ -16,8 +16,12 @@ npm run dev
 ```
 
 Open the URL printed by Vite. It proxies `/api` to the local backend on port
-8000. Serve the production build and API behind a common origin. Keep provider
-credentials on the Python backend.
+8000, including WebSocket upgrades for `/api/analyze`. The frontend opens a
+fresh socket for each analysis and displays progress sent by the backend.
 
-`npm run test` exercises the interface with mocked API responses. `npm run build`
+In production, serve the build and API behind a common HTTPS origin and forward
+WebSocket upgrades for `/api/analyze` through the reverse proxy. The frontend
+uses `wss://` on HTTPS pages. Keep provider credentials on the Python backend.
+
+`npm run test` exercises the interface with mocked WebSocket events. `npm run build`
 type-checks the frontend and writes the production assets to `dist/`.

@@ -1,52 +1,93 @@
-import type { FormEvent } from 'react'
+import { useState } from 'react'
+import type { ClipboardEvent, Ref } from 'react'
 
 export const MAX_JD_LENGTH = 20_000
 
+const examples = [
+  ['Senior Backend at Stripe', 'Senior Backend Engineer at Stripe. Build reliable payments services and APIs using Java, SQL, and distributed systems.'],
+  ['Staff Distributed Systems at Uber', 'Staff Distributed Systems Engineer at Uber. Design large-scale real-time infrastructure and lead cross-team reliability improvements.'],
+  ['Frontend Lead at Airbnb', 'Frontend Lead at Airbnb. Lead the development of accessible React and TypeScript experiences and mentor frontend engineers.'],
+]
+
 interface Props {
   text: string
-  busy: boolean
+  error: string
+  editorRef: Ref<HTMLTextAreaElement>
   onChange: (text: string) => void
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
-  onCancel: () => void
+  onSubmit: (text: string) => void
 }
 
-export default function JDForm({ text, busy, onChange, onSubmit, onCancel }: Props) {
+export default function JDForm({ text, error, editorRef, onChange, onSubmit }: Props) {
   const length = Array.from(text.trim()).length
+  const [clipboardError, setClipboardError] = useState('')
+
+  function pasteDescription(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = event.clipboardData.getData('text')
+    if (!pasted.trim()) return
+
+    const { selectionStart, selectionEnd } = event.currentTarget
+    const description = text.slice(0, selectionStart) + pasted + text.slice(selectionEnd)
+    if (Array.from(description.trim()).length > MAX_JD_LENGTH) return
+
+    event.preventDefault()
+    onSubmit(description)
+  }
+
+  async function pasteFromClipboard() {
+    setClipboardError('')
+    try {
+      const pasted = await navigator.clipboard.readText()
+      if (!pasted.trim()) {
+        setClipboardError('The clipboard is empty.')
+        return
+      }
+      if (Array.from(pasted.trim()).length <= MAX_JD_LENGTH) onSubmit(pasted)
+      else onChange(pasted)
+    } catch {
+      setClipboardError('Clipboard access is unavailable. Paste directly into the job description field.')
+    }
+  }
 
   return (
-    <form onSubmit={onSubmit} className="rounded-2xl border border-slate-700 bg-slate-900 p-5 sm:p-8">
-      <label htmlFor="jd" className="block text-lg font-semibold">Job description</label>
-      <p id="jd-hint" className="mt-1 text-sm text-slate-300">
-        Include the company and role to search for relevant interview reports.
-      </p>
-      <textarea
-        id="jd"
-        aria-describedby="jd-hint jd-length"
-        rows={9}
-        placeholder="Paste the job description here…"
-        value={text}
-        onChange={(event) => onChange(event.target.value)}
-        disabled={busy}
-        required
-        className="mt-5 block w-full resize-y rounded-lg border border-slate-600 bg-slate-950 p-4 leading-relaxed text-slate-50 placeholder:text-slate-400"
-      />
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button
-          type="submit"
-          disabled={busy || length === 0 || length > MAX_JD_LENGTH}
-          className="rounded-lg bg-cyan-300 px-5 py-2.5 font-semibold text-slate-950 hover:bg-cyan-200 disabled:opacity-50"
-        >
-          Find questions
-        </button>
-        {busy && (
-          <button type="button" onClick={onCancel} className="rounded-lg border border-slate-500 px-4 py-2.5">
-            Stop waiting
-          </button>
-        )}
-        <span id="jd-length" className={length > MAX_JD_LENGTH ? 'text-sm text-rose-300' : 'text-sm text-slate-300'}>
-          {length.toLocaleString()} / {MAX_JD_LENGTH.toLocaleString()} characters
-        </span>
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      onSubmit(text)
+    }} className="editor">
+      <div className="editor-tools">
+        <button type="button" className="secondary-button" onClick={pasteFromClipboard}>Paste clipboard</button>
+        <div className="example-list" aria-label="Example descriptions">
+          {examples.map(([label, description]) => (
+            <button type="button" key={label} onClick={() => onChange(description)}>{label}</button>
+          ))}
+        </div>
       </div>
+      <div className="editor-frame">
+        <div className="editor-label-row">
+          <label htmlFor="jd" className="editor-label">Job description</label>
+          <span id="jd-length" className={length > MAX_JD_LENGTH ? 'editor-count over-limit' : 'editor-count'}>
+            {length.toLocaleString()} / {MAX_JD_LENGTH.toLocaleString()} characters
+          </span>
+        </div>
+        <textarea
+          id="jd"
+          ref={editorRef}
+          aria-describedby="jd-hint jd-length"
+          rows={8}
+          placeholder="Paste the job description here…"
+          value={text}
+          onChange={(event) => onChange(event.target.value)}
+          onPaste={pasteDescription}
+          required
+          className="editor-input"
+        />
+        <p id="jd-hint" className="editor-hint">Pasting a job description starts the search automatically.</p>
+      </div>
+      <div className="editor-actions">
+        <button type="submit" disabled={length === 0 || length > MAX_JD_LENGTH} className="primary-button">
+          Find questions <span aria-hidden="true">→</span>
+        </button>
+      </div>
+      {(error || clipboardError) && <p role="alert" className="analysis-error">{error || clipboardError}</p>}
     </form>
   )
 }

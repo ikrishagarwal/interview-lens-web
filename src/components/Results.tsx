@@ -1,5 +1,8 @@
+import { useState } from 'react'
+import type { ReactNode, Ref } from 'react'
 import type { Group, PipelineResult, RoundType } from '../types'
 import QuestionGroup from './QuestionGroup'
+import { exportBrief } from './exportBrief'
 
 const roundLabels: Record<RoundType, string> = {
   coding: 'Coding',
@@ -16,7 +19,14 @@ const sourceLabels: Record<string, string> = {
   gfg: 'GeeksforGeeks',
 }
 
-export default function Results({ result }: { result: PipelineResult }) {
+export default function Results({ result, headingRef, editor }: {
+  result: PipelineResult
+  headingRef: Ref<HTMLHeadingElement>
+  editor: ReactNode
+}) {
+  const [query, setQuery] = useState('')
+  const [sortByMentions, setSortByMentions] = useState(false)
+  const search = query.trim().toLowerCase()
   const rounds = new Map<RoundType, Group[]>()
   for (const group of result.groups) {
     const groups = rounds.get(group.round_type) ?? []
@@ -25,56 +35,114 @@ export default function Results({ result }: { result: PipelineResult }) {
   }
 
   return (
-    <div className="mt-10 space-y-8">
-      <section aria-labelledby="results-summary" className="rounded-2xl border border-slate-700 bg-slate-900 p-5 sm:p-8">
-        <h2 id="results-summary" className="text-2xl font-semibold">Analysis summary</h2>
-        <dl className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {[
-            ['Company', result.jd.company ?? 'Unknown'],
-            ['Role', result.jd.role ?? 'Unknown'],
-            ['Level', result.jd.level ?? 'Unknown'],
-            ['Posts fetched', result.post_count],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-sm text-slate-300">{label}</dt>
-              <dd className="break-words font-semibold">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {result.sources.length > 0 && (
-          <ul aria-label="Sources" className="mt-5 space-y-2 border-t border-slate-700 pt-4 text-sm text-slate-300">
-            {result.sources.map((source) => (
-              <li key={source.source}>
-                <span className="font-semibold text-slate-50">{sourceLabels[source.source] ?? source.source}</span>
-                {' · '}{source.status}{' · '}{source.post_count} {source.post_count === 1 ? 'post' : 'posts'}
-                {source.message && <p className="mt-1">{source.message}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+    <>
+      <nav className="workspace-nav" aria-label="Report navigation">
+        <span>Intelligence workspace</span>
+        <a href="#report-title" aria-current="location">Overview</a>
+        {rounds.size > 0 && <a href="#report-rounds">Interview rounds</a>}
+        <a href="#reported-heading">Question bank</a>
+        {result.sources.length > 0 && <a href="#report-sources">Source citations</a>}
+        {result.generated_questions.length > 0 && <a href="#practice-heading">Practice questions</a>}
+      </nav>
+      <article className="report" aria-labelledby="report-title">
+        <header className="report-header">
+          <p className="report-kicker">Interview preparation brief</p>
+          <h1 id="report-title" tabIndex={-1} ref={headingRef}>{result.jd.role || 'Analysis summary'}</h1>
+          <dl className="report-metadata">
+            <div><dt>Company</dt><dd>{result.jd.company ?? 'Unknown'}</dd></div>
+            <div><dt>Level</dt><dd>{result.jd.level ?? 'Unknown'}</dd></div>
+            <div><dt>Posts fetched</dt><dd>{result.post_count}</dd></div>
+            <div><dt>Questions found</dt><dd>{result.groups.length}</dd></div>
+          </dl>
+          <div className="report-actions">
+            <button type="button" className="secondary-button export-button" onClick={() => exportBrief(result, roundLabels)}>
+              Export prep brief
+            </button>
+          </div>
+          <details className="description-disclosure">
+            <summary>Edit job description</summary>
+            {editor}
+          </details>
+        </header>
 
-      <section aria-labelledby="reported-heading">
-        <h2 id="reported-heading" className="text-2xl font-semibold">Reported questions</h2>
-        {rounds.size === 0 && <p className="mt-3 text-slate-300">No questions passed quote verification.</p>}
-        {Array.from(rounds, ([round, groups]) => (
-          <section key={round} aria-labelledby={`round-${round}`} className="mt-5">
-            <h3 id={`round-${round}`} className="text-lg font-semibold text-cyan-200">{roundLabels[round]}</h3>
-            <ul className="mt-3 space-y-3">
-              {groups.map((group, index) => <QuestionGroup key={index} group={group} />)}
-            </ul>
-          </section>
-        ))}
-      </section>
+        <div className="report-layout">
+          <aside className="report-sidebar">
+            {rounds.size > 0 && (
+              <nav aria-label="Interview rounds" className="round-navigation" id="report-rounds">
+                <h2>Interview rounds</h2>
+                <ul>
+                  {Array.from(rounds, ([round, groups]) => (
+                    <li key={round}>
+                      <a href={`#round-${round}`}>{roundLabels[round]}</a>
+                      <span className="round-count">{groups.length} {groups.length === 1 ? 'question' : 'questions'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+            {result.sources.length > 0 && (
+              <details className="source-disclosure" id="report-sources" open>
+                <summary>Source citations</summary>
+                <ul aria-label="Sources" className="source-list">
+                  {result.sources.map((source) => (
+                    <li key={source.source}>
+                      <strong>{sourceLabels[source.source] ?? source.source}</strong>
+                      <p>{source.status} · {source.post_count} {source.post_count === 1 ? 'post' : 'posts'}</p>
+                      {source.message && <p>{source.message}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </aside>
 
-      {result.generated_questions.length > 0 && (
-        <section aria-labelledby="practice-heading" className="rounded-2xl border border-amber-400/50 bg-amber-400/10 p-5 sm:p-8">
-          <h2 id="practice-heading" className="text-xl font-semibold text-amber-200">Generated, not from real reports</h2>
-          <ul className="mt-4 list-disc space-y-2 pl-5">
-            {result.generated_questions.map((question, index) => <li key={index}>{question}</li>)}
-          </ul>
-        </section>
-      )}
-    </div>
+          <div className="report-findings">
+            <section aria-labelledby="reported-heading">
+              <div className="findings-toolbar">
+                <h2 id="reported-heading">Reported questions</h2>
+                {rounds.size > 0 && (
+                  <div className="findings-controls">
+                    <input type="search" aria-label="Search questions" placeholder="Search questions…" value={query}
+                      onChange={(event) => setQuery(event.target.value)} />
+                    <button type="button" className="secondary-button" aria-pressed={sortByMentions}
+                      onClick={() => setSortByMentions(!sortByMentions)}>Sort by mentions</button>
+                  </div>
+                )}
+              </div>
+              {rounds.size === 0 && <p className="empty-findings">No questions passed quote verification.</p>}
+              {Array.from(rounds, ([round, groups]) => {
+                const matches = groups.filter((group) => [
+                  group.canonical, roundLabels[round], ...group.evidence.map((item) => item.title),
+                ].some((value) => value.toLowerCase().includes(search)))
+                if (sortByMentions) matches.sort((first, second) => second.post_count - first.post_count)
+                return (
+                  <section className="round-section" key={round} aria-labelledby={`round-${round}`}>
+                    <div className="round-header">
+                      <h3 id={`round-${round}`} tabIndex={-1}>{roundLabels[round]}</h3>
+                      <span className="round-count">{groups.length} {groups.length === 1 ? 'question' : 'questions'}</span>
+                    </div>
+                    {matches.length > 0 ? (
+                      <ul className="question-list">
+                        {matches.map((group) => <QuestionGroup key={groups.indexOf(group)} group={group} />)}
+                      </ul>
+                    ) : <p className="empty-findings">No matching questions in this round.</p>}
+                  </section>
+                )
+              })}
+            </section>
+
+            {result.generated_questions.length > 0 && (
+              <section aria-labelledby="practice-heading" className="practice">
+                <h2>Practice questions</h2>
+                <p id="practice-heading">Generated, not from real reports</p>
+                <ul>
+                  {result.generated_questions.map((question, index) => <li key={index}>{question}</li>)}
+                </ul>
+              </section>
+            )}
+          </div>
+        </div>
+      </article>
+    </>
   )
 }

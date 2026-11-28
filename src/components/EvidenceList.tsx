@@ -1,28 +1,36 @@
 import type { Evidence } from '../types'
 
-export default function EvidenceList({ evidence }: { evidence: Evidence[] }) {
+export default function EvidenceList({ evidence, sources }: { evidence: Evidence[], sources: string[] }) {
+  const citations = new Map<string, string>()
+  for (const item of evidence) {
+    if (/^https?:\/\//i.test(item.url)) citations.set(item.url, item.title || item.url)
+  }
+  for (const url of sources) {
+    if (/^https?:\/\//i.test(url) && !citations.has(url)) citations.set(url, url)
+  }
+
   return (
-    <details className="mt-4 text-sm">
-      <summary className="w-fit cursor-pointer rounded font-medium text-cyan-300">View evidence</summary>
-      <ul className="mt-3 space-y-4">
-        {evidence.map((item, index) => (
-          <li key={index} className="border-l-2 border-slate-600 pl-4">
-            <blockquote className="whitespace-pre-wrap break-words text-slate-200">{item.quote}</blockquote>
-            {/^https?:\/\//i.test(item.url) ? (
-              <a
-                href={item.url}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 inline-block break-all text-cyan-300 underline underline-offset-4"
-              >
-                {item.title || item.url}
-              </a>
-            ) : (
-              <span className="mt-2 inline-block text-slate-300">{item.title}</span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className="evidence">
+      {citations.size > 0 && (
+        <ul className="citations" aria-label="Citations">
+          {Array.from(citations, ([url, title]) => (
+            <li key={url}><a href={url} target="_blank" rel="noreferrer">{title}</a></li>
+          ))}
+        </ul>
+      )}
+      {evidence.length > 0 && (
+        <details className="evidence-quotes">
+          <summary className="evidence-toggle">View evidence</summary>
+          <ul className="evidence-list">
+            {evidence.map((item, index) => (
+              <li key={index} className="evidence-item">
+                <blockquote className="evidence-quote">{item.quote}</blockquote>
+                {item.title && <cite className="evidence-source">{item.title}</cite>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   )
 }
